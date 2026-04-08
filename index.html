@@ -1,0 +1,212 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Quiz francophonie interactif</title>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+
+<style>
+  body { font-family: Arial, sans-serif; background: #f8fafc; }
+  h2 { text-align:center; }
+  .controls { text-align:center; margin-bottom:10px; }
+  button { margin:5px; padding:6px 12px; border-radius:6px; }
+  svg { display:block; margin:auto; }
+  .country { stroke: #222; stroke-width: 0.5px; cursor: pointer; }
+  .label { font-size: 10px; text-anchor: middle; pointer-events:none; }
+  .tooltip { position:absolute; background:white; border:1px solid #ccc; padding:6px; font-size:12px; border-radius:4px; pointer-events:none; }
+</style>
+</head>
+
+<body>
+
+<h2>Quiz : Pays francophones</h2>
+
+<div class="controls">
+  <button onclick="resetMap()">Réinitialiser</button>
+  <button onclick="reveal()">Révéler la solution</button>
+  <span id="score">Score : 0 / 0</span>
+</div>
+
+<svg width="1100" height="600"></svg>
+<div class="tooltip" style="opacity:0"></div>
+
+<script>
+
+const svg = d3.select("svg");
+const tooltip = d3.select(".tooltip");
+let score = 0;
+
+// Projection
+const projection = d3.geoEqualEarth()
+  .scale(180)
+  .translate([550,300]);
+
+const path = d3.geoPath().projection(projection);
+
+// Couleurs
+const colors = {
+  officiel: "#0033cc",
+  co_officiel: "#66b2ff",
+  non: "#cccccc"
+};
+
+// 🌍 NOMS EN FRANÇAIS (global)
+const nomsFR = {
+  "France":"France","Belgium":"Belgique","Switzerland":"Suisse","Canada":"Canada",
+  "United States of America":"États-Unis","Brazil":"Brésil","Argentina":"Argentine","Mexico":"Mexique",
+  "Spain":"Espagne","Portugal":"Portugal","United Kingdom":"Royaume-Uni",
+  "Russia":"Russie","China":"Chine","India":"Inde","Japan":"Japon","Turkey":"Turquie",
+  
+  // Afrique
+  "Algeria":"Algérie","Morocco":"Maroc","Tunisia":"Tunisie","Egypt":"Égypte",
+  "Senegal":"Sénégal","Mali":"Mali","Niger":"Niger","Chad":"Tchad",
+  "Burkina Faso":"Burkina Faso","Ivory Coast":"Côte d’Ivoire","Ghana":"Ghana",
+  "Nigeria":"Nigeria","Cameroon":"Cameroun",
+  "Central African Republic":"République centrafricaine",
+  "Democratic Republic of the Congo":"RDC",
+  "South Africa":"Afrique du Sud",
+  "Ethiopia":"Éthiopie","Sudan":"Soudan","Kenya":"Kenya"
+};
+
+function getNomFR(name){
+  return nomsFR[name] || name;
+}
+
+// Francophonie
+const francophonie = {
+  "France":"officiel","Belgium":"officiel","Switzerland":"co_officiel","Canada":"co_officiel",
+  "Luxembourg":"officiel","Monaco":"officiel","Haiti":"officiel",
+  "Senegal":"officiel","Mali":"officiel","Niger":"officiel","Chad":"officiel",
+  "Burkina Faso":"officiel","Ivory Coast":"officiel","Cameroon":"co_officiel",
+  "Democratic Republic of the Congo":"officiel",
+  "Madagascar":"officiel","Rwanda":"co_officiel","Burundi":"officiel",
+  "Comoros":"co_officiel","Djibouti":"officiel","Seychelles":"co_officiel","Vanuatu":"co_officiel"
+};
+
+const total = Object.keys(francophonie).length;
+document.getElementById("score").innerText = "Score : 0 / " + total;
+
+// 🌍 Labels (corrigés + Afrique ajoutée)
+const majorCountries = [
+  "France","Belgium","Spain","United Kingdom",
+  "United States of America","Brazil","Canada",
+  "Algeria","Nigeria","South Africa",
+  "Democratic Republic of the Congo",
+  "Mali","Niger","Sudan","Ethiopia","Kenya"
+];
+
+let paths;
+
+// Carte
+d3.json("https://raw.githubusercontent.com/johan/world.geo.json/master/countries.geo.json").then(data=>{
+
+ paths = svg.selectAll("path")
+  .data(data.features)
+  .enter()
+  .append("path")
+  .attr("d", path)
+  .attr("class","country")
+  .attr("fill","#ffffff")
+
+  .on("mouseover", (event,d)=>{
+    tooltip.style("opacity",1)
+      .html(getNomFR(d.properties.name))
+      .style("left",event.pageX+10+"px")
+      .style("top",event.pageY-20+"px");
+  })
+
+  .on("mouseout",()=>tooltip.style("opacity",0))
+
+  .on("click",function(event,d){
+    if(this.clicked) return;
+    this.clicked = true;
+
+    const statut = francophonie[d.properties.name];
+
+    if(statut){
+      d3.select(this).attr("fill", colors[statut]);
+      score++;
+    } else {
+      d3.select(this).attr("fill", colors.non);
+    }
+
+    document.getElementById("score").innerText = "Score : "+score+" / "+total;
+  });
+
+ // Labels
+ svg.selectAll("text")
+  .data(data.features.filter(d=>majorCountries.includes(d.properties.name)))
+  .enter()
+  .append("text")
+  .attr("x",d=>path.centroid(d)[0])
+  .attr("y",d=>path.centroid(d)[1])
+  .attr("class","label")
+  .text(d=>getNomFR(d.properties.name));
+
+ // 🌴 DROM (avec Mayotte)
+ const droms = [
+  {name:"Guadeloupe", coords:[-61.55,16.25]},
+  {name:"Martinique", coords:[-61.02,14.67]},
+  {name:"Guyane", coords:[-53.12,3.93]},
+  {name:"La Réunion", coords:[55.53,-21.13]},
+  {name:"Mayotte", coords:[45.16,-12.83]}
+ ];
+
+ svg.selectAll(".drom")
+  .data(droms)
+  .enter()
+  .append("circle")
+  .attr("cx", d => projection(d.coords)[0])
+  .attr("cy", d => projection(d.coords)[1])
+  .attr("r", 4)
+  .attr("fill", "#0033cc")
+  .on("mouseover", (event,d)=>{
+    tooltip.style("opacity",1)
+      .html(d.name)
+      .style("left",event.pageX+10+"px")
+      .style("top",event.pageY-20+"px");
+  })
+  .on("mouseout",()=>tooltip.style("opacity",0));
+
+ // 🗂️ Légende
+ const legend = svg.append("g").attr("transform","translate(20,500)");
+
+ const entries = [
+  ["officiel","Français officiel"],
+  ["co_officiel","Co-officiel"],
+  ["non","Non francophone"]
+ ];
+
+ entries.forEach((d,i)=>{
+  legend.append("rect")
+    .attr("x",0)
+    .attr("y",i*18)
+    .attr("width",12)
+    .attr("height",12)
+    .attr("fill",colors[d[0]]);
+
+  legend.append("text")
+    .attr("x",18)
+    .attr("y",i*18+10)
+    .text(d[1]);
+ });
+
+});
+
+// Reset
+function resetMap(){
+ score = 0;
+ document.getElementById("score").innerText = "Score : 0 / "+total;
+ paths.attr("fill","#ffffff").each(function(){ this.clicked=false; });
+}
+
+// Reveal
+function reveal(){
+ if(!paths) return;
+ paths.attr("fill", d => colors[francophonie[d.properties.name]] || colors.non);
+}
+
+</script>
+</body>
+</html>
